@@ -157,7 +157,40 @@ Signal extraction (proposing new people/company pages from Slack mentions) is **
 2. De-dupe against existing pages
 3. Land proposals in `/data/brain/inbox/` for human review rather than directly creating pages
 
-The nightly extraction job reads the day's Slack files, identifies mentioned full names + email-domain references, and emits a triage list in `inbox/<date>-slack-signals.md`.
+### Implementation
+
+- **Script:** `/data/.openclaw/workspace/scripts/slack-extract-signals.mjs`
+- **Invoked by:** `brain-nightly.sh` after `gbrain extract links/timeline` and before `gbrain embed --stale`
+- **Output:** `/data/brain/inbox/<today>-slack-signals.md` (one triage file per nightly run)
+
+### Signal sources (priority order)
+
+1. **Message authors** — every Slack message has a clear `Real Name` (from `.users.json`). 100% reliable.
+2. **Email addresses** in message text — `regex` extraction, deduped against `meetings/*.md` `attendee_emails:`.
+3. **Domains in URLs** — `regex` extraction; reduced to registrable domain (e.g. `notes.granola.ai` → `granola.ai`); filtered against a built-in noise list (generic SaaS, social, infra, personal mailbox providers).
+
+@-mentions in body text are **deliberately not extracted** — Slack's expanded `@Real Name` mentions have no clear terminator and frequently merge with adjacent capitalized text (e.g. `@Emily Menechino Worth calls` would capture "Emily Menechino Worth" as a candidate). Authors give us the same signal more reliably.
+
+### Dedup logic
+
+- **People:** match against `people/*.md` slugs, `name:` frontmatter, and first-name aliases (Matt↔Matthew, Dan↔Daniel, Chris↔Christopher, etc.). Also strip parenthetical suffixes like `Dylan Foley (Pilot COO)` → `Dylan Foley`. People whose Slack email already appears in any meeting's `attendee_emails:` are also skipped.
+- **Companies:** match against `companies/*.md` slugs (derived from domain root). Domain is normalized to registrable form before comparison.
+
+### Tuning
+
+Noise that slips through can be added to:
+- `NOISE_DOMAINS` for generic/infra domains
+- `AUTHOR_BOT_WORDS` for automation accounts that show up as authors
+- `PERSONAL_DOMAINS` for email providers we never want as company signals
+
+### CLI
+
+```bash
+bun run slack-extract-signals.mjs                    # yesterday (default for cron)
+bun run slack-extract-signals.mjs --date=2026-05-19  # specific day
+bun run slack-extract-signals.mjs --since=2026-05-13 # range [since, today)
+bun run slack-extract-signals.mjs --dry-run          # print to stdout, write nothing
+```
 
 ## Privacy & data control
 
