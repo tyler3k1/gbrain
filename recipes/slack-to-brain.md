@@ -10,13 +10,13 @@ Slack contains huge amounts of context that never makes it into Granola meetings
 
 ```
 Slack API ─┐
-           ├─► slack-sync.mjs ──► /data/brain/sources/slack/<channel>/<YYYY-MM-DD>.md
+           ├─► slack-sync.mjs ──► <brain-repo>/sources/slack/<channel>/<YYYY-MM-DD>.md
 SLACK_USER_TOKEN                                     │
                                                      ▼
                                        gbrain import + embed
                                                      │
                                                      ▼
-                                  nightly extract → /data/brain/inbox/
+                                  nightly extract → <brain-repo>/inbox/
 ```
 
 - **Token model:** `SLACK_USER_TOKEN` (xoxp-…) impersonates the workspace owner (e.g. Tyler) and sees every conversation that user is in. This avoids the bot-can't-read-DMs limitation.
@@ -76,7 +76,7 @@ SLACK_USER_TOKEN                                     │
    ```
 5. **Verify:**
    ```bash
-   source /data/.openclaw/workspace/scripts/lib/load-env.sh
+   source <openclaw-workspace>/scripts/lib/load-env.sh
    curl -s -X POST https://slack.com/api/auth.test \
      -H "Authorization: Bearer $SLACK_USER_TOKEN"
    ```
@@ -84,8 +84,8 @@ SLACK_USER_TOKEN                                     │
 ## First-run backfill
 
 ```bash
-source /data/.openclaw/workspace/scripts/lib/load-env.sh
-bun run /data/.openclaw/workspace/scripts/slack-sync.mjs --backfill-days=90
+source <openclaw-workspace>/scripts/lib/load-env.sh
+bun run <openclaw-workspace>/scripts/slack-sync.mjs --backfill-days=90
 ```
 
 Sizing reference: a workspace with ~150 active conversations across 90 days typically completes in 5-15 minutes. Slack tier-3 rate limits (`conversations.history` ~50 req/min) are the main bottleneck; the script handles 429 with `Retry-After`.
@@ -108,15 +108,15 @@ openclaw cron add \
   --model anthropic/claude-sonnet-4-5 \
   --timeout-seconds 480 \
   --tools "exec read" \
-  --message "Run the Slack incremental sync. Use exec to execute: bash /data/.openclaw/workspace/scripts/slack-sync-wrapper.sh. If it exits 0 and no new messages were imported, respond with NO_REPLY. Otherwise give a one-line summary."
+  --message "Run the Slack incremental sync. Use exec to execute: bash <openclaw-workspace>/scripts/slack-sync-wrapper.sh. If it exits 0 and no new messages were imported, respond with NO_REPLY. Otherwise give a one-line summary."
 ```
 
-Wrapper script: `/data/.openclaw/workspace/scripts/slack-sync-wrapper.sh`. Logs to `/tmp/slack-sync-cron.log`. Runs the importer then `gbrain import --no-embed` + `gbrain embed --stale`.
+Wrapper script: `<openclaw-workspace>/scripts/slack-sync-wrapper.sh`. Logs to `/tmp/slack-sync-cron.log`. Runs the importer then `gbrain import --no-embed` + `gbrain embed --stale`.
 
 ## File shape
 
 ```
-/data/brain/sources/slack/
+<brain-repo>/sources/slack/
 ├── .channels.json          # full conversation list cache
 ├── .users.json             # user id → name/email/title cache (TTL 24h)
 ├── .watermarks.json        # last_ts per channel id
@@ -155,13 +155,13 @@ The Slack archive is plain markdown, so `gbrain import` indexes it as-is and hyb
 Signal extraction (proposing new people/company pages from Slack mentions) is **not** done in the sync script itself — it runs as part of `brain-nightly` so it can:
 1. Use richer context across a full day of activity
 2. De-dupe against existing pages
-3. Land proposals in `/data/brain/inbox/` for human review rather than directly creating pages
+3. Land proposals in `<brain-repo>/inbox/` for human review rather than directly creating pages
 
 ### Implementation
 
-- **Script:** `/data/.openclaw/workspace/scripts/slack-extract-signals.mjs`
+- **Script:** `<openclaw-workspace>/scripts/slack-extract-signals.mjs`
 - **Invoked by:** `brain-nightly.sh` after `gbrain extract links/timeline` and before `gbrain embed --stale`
-- **Output:** `/data/brain/inbox/<today>-slack-signals.md` (one triage file per nightly run)
+- **Output:** `<brain-repo>/inbox/<today>-slack-signals.md` (one triage file per nightly run)
 
 ### Signal sources (priority order)
 
@@ -194,8 +194,8 @@ bun run slack-extract-signals.mjs --dry-run          # print to stdout, write no
 
 ## Privacy & data control
 
-- **All data stays local** (`/data/brain/`). Nothing is sent to a third party except the OpenAI embedding API (and only the chunks gbrain explicitly embeds).
-- **Denylist:** to exclude specific channels or DMs, prepend their id to `/data/brain/sources/slack/.denylist.json`:
+- **All data stays local** (`<brain-repo>/`). Nothing is sent to a third party except the OpenAI embedding API (and only the chunks gbrain explicitly embeds).
+- **Denylist:** to exclude specific channels or DMs, prepend their id to `<brain-repo>/sources/slack/.denylist.json`:
   ```json
   { "channels": ["D01ABCXYZ", "G02DEFXYZ"] }
   ```
